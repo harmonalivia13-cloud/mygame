@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>My Dash Game</title>
+  <style>
+    body{margin:0;height:100vh;display:flex;justify-content:center;align-items:center;background:linear-gradient(135deg,#12002b,#001f3f);font-family:'Segoe UI',Arial,sans-serif;color:#fff;overflow:hidden}
+    canvas{background:radial-gradient(circle at top,#2a2a2a,#111);border-radius:16px;box-shadow:0 0 25px #00ffff55}
+    .menu{position:absolute;text-align:center;padding:24px 28px;background:rgba(0,0,0,.55);border-radius:18px;box-shadow:0 0 30px #ff00ff55;backdrop-filter:blur(6px)}
+    h1{margin-top:0;font-size:36px;background:linear-gradient(90deg,#00ffff,#ff00ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .section{margin:12px 0}
+    button{padding:10px 14px;margin:6px;font-size:14px;cursor:pointer;border-radius:10px;border:none;background:linear-gradient(135deg,#00ffff,#ff00ff);color:#000;font-weight:600}
+    button.secondary{background:linear-gradient(135deg,#7cff00,#00ff88)}
+    .levels button{width:44px}
+    .footer{opacity:.85;font-size:13px}
+  </style>
+</head>
+<body>
+
+  <!-- Audio -->
+  <audio id="music" loop><source src="music.mp3" type="audio/mpeg"></audio>
+  <audio id="jumpSound"><source src="jump.wav" type="audio/wav"></audio>
+
+  <!-- Menu -->
+  <div class="menu" id="menu">
+    <h1>MY DASH GAME</h1>
+    <div class="section">
+      <div>Choose your skin</div>
+      <button onclick="setSkin('#ff4fd8')">Pink</button>
+      <button onclick="setSkin('#00ffff')">Cyan</button>
+      <button onclick="setSkin('#7cff00')">Green</button>
+      <button onclick="setSkin('#ffd500')">Yellow</button>
+    </div>
+    <div class="section levels">
+      <div>Choose a level</div>
+      <button onclick="selectLevel(1)">1</button><button onclick="selectLevel(2)">2</button><button onclick="selectLevel(3)">3</button><button onclick="selectLevel(4)">4</button>
+      <button onclick="selectLevel(5)">5</button><button onclick="selectLevel(6)">6</button><button onclick="selectLevel(7)">7</button><button onclick="selectLevel(8)">8</button>
+    </div>
+    <div class="section"><button class="secondary" onclick="startGame()">START</button></div>
+    <div class="footer">High Score: <span id="highScoreText">0</span></div>
+  </div>
+
+  <canvas id="game" width="900" height="320" style="display:none"></canvas>
+
+  <script>
+    const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+    const menu=document.getElementById('menu'),music=document.getElementById('music'),jumpSound=document.getElementById('jumpSound');
+    const highScoreText=document.getElementById('highScoreText');
+
+    let skinColor='#ff4fd8',gameState='menu',level=1,frame=0,score=0;
+    let highScore=Number(localStorage.getItem('dashHighScore'))||0; highScoreText.textContent=highScore;
+
+    // LEVEL DESIGNS (all different)
+    const levelSettings={
+      1:{bg:'#222',speed:3.2,spawn:120,length:1200,double:false,pattern:'basic'},
+      2:{bg:'#1a1a2e',speed:3.8,spawn:110,length:1300,double:false,pattern:'tall'},
+      3:{bg:'#16213e',speed:4.4,spawn:100,length:1400,double:true, pattern:'gaps'},
+      4:{bg:'#0f3460',speed:5.0,spawn:95, length:1500,double:true, pattern:'mix'},
+      5:{bg:'#3a0ca3',speed:5.6,spawn:90, length:1600,double:true, pattern:'rapid'},
+      6:{bg:'#7209b7',speed:6.1,spawn:85, length:1700,double:true, pattern:'stairs'},
+      7:{bg:'#f72585',speed:6.6,spawn:80, length:1800,double:true, pattern:'fakeout'},
+      8:{bg:'#ff5400',speed:7.2,spawn:75, length:2000,double:true, pattern:'chaos'}
+    };
+
+    const player={x:90,y:230,size:32,yVelocity:0,gravity:.9,jumpPower:-14.8,onGround:true,canDouble:false};
+    let obstacles=[];
+
+    function setSkin(c){skinColor=c}
+    function selectLevel(lv){level=lv}
+
+    function startGame(){
+      menu.style.display='none'; canvas.style.display='block'; gameState='play';
+      frame=0; score=0; obstacles=[]; player.y=230; player.yVelocity=0; player.onGround=true; player.canDouble=false;
+      music.currentTime=0; music.play();
+    }
+
+    // DIFFERENT OBSTACLES PER LEVEL
+    function spawnObstacle(){
+      const s=levelSettings[level];
+      let o={x:canvas.width,speed:s.speed};
+
+      if(s.pattern==='basic') Object.assign(o,{y:245,width:26,height:45});
+      if(s.pattern==='tall')  Object.assign(o,{y:220,width:26,height:70});
+      if(s.pattern==='gaps')  Object.assign(o,{y:260,width:18,height:30});
+      if(s.pattern==='mix')   Object.assign(o,Math.random()<.5?{y:245,width:26,height:45}:{y:215,width:20,height:75});
+      if(s.pattern==='rapid') Object.assign(o,{y:245,width:18,height:40});
+      if(s.pattern==='stairs')Object.assign(o,{y:200,width:22,height:90});
+      if(s.pattern==='fakeout')Object.assign(o,Math.random()<.5?{y:245,width:26,height:45}:{y:260,width:16,height:25});
+      if(s.pattern==='chaos') Object.assign(o,{y:200+Math.random()*60,width:16+Math.random()*18,height:30+Math.random()*60});
+
+      obstacles.push(o);
+    }
+
+    function updatePlayer(){
+      player.yVelocity+=player.gravity; player.y+=player.yVelocity;
+      if(player.y>=230){player.y=230;player.yVelocity=0;player.onGround=true;player.canDouble=levelSettings[level].double}
+    }
+
+    function checkCollision(){
+      for(const o of obstacles){
+        if(player.x<o.x+o.width && player.x+player.size>o.x && player.y<o.y+o.height && player.y+player.size>o.y){ endGame(false); }
+      }
+    }
+
+    function endGame(win){
+      gameState=win?'win':'over'; music.pause();
+      if(score>highScore){highScore=score;localStorage.setItem('dashHighScore',highScore)}
+      setTimeout(()=>{canvas.style.display='none';menu.style.display='block';highScoreText.textContent=highScore;gameState='menu'},1600)
+    }
+
+    function drawProgress(){
+      const s=levelSettings[level]; const p=Math.min(score/s.length,1);
+      ctx.fillStyle='#333'; ctx.fillRect(0,0,canvas.width,8);
+      ctx.fillStyle='#00ffff'; ctx.fillRect(0,0,canvas.width*p,8);
+    }
+
+    function draw(){
+      ctx.fillStyle=levelSettings[level].bg; ctx.fillRect(0,0,canvas.width,canvas.height);
+      drawProgress();
+      ctx.fillStyle='#00ffff'; ctx.fillRect(0,280,canvas.width,6);
+      ctx.fillStyle=skinColor; ctx.fillRect(player.x,player.y,player.size,player.size);
+      ctx.fillStyle='#ff3b3b'; obstacles.forEach(o=>ctx.fillRect(o.x,o.y,o.width,o.height));
+      ctx.fillStyle='#fff'; ctx.font='14px Arial'; ctx.fillText('Level '+level,10,24);
+      if(gameState==='over'){ctx.font='28px Arial';ctx.fillText('GAME OVER',360,160)}
+      if(gameState==='win'){ctx.font='28px Arial';ctx.fillText('LEVEL COMPLETE!',300,160)}
+    }
+
+    function gameLoop(){
+      if(gameState==='play'){
+        frame++; score++;
+        const s=levelSettings[level];
+        if(frame%s.spawn===0) spawnObstacle();
+        updatePlayer(); obstacles.forEach(o=>o.x-=o.speed); obstacles=obstacles.filter(o=>o.x+o.width>0);
+        checkCollision(); if(score>=s.length) endGame(true);
+      }
+      draw(); requestAnimationFrame(gameLoop);
+    }
+
+    function jump(){
+      if(gameState!=='play')return;
+      if(player.onGround){player.yVelocity=player.jumpPower;player.onGround=false;jumpSound.currentTime=0;jumpSound.play();}
+      else if(player.canDouble){player.yVelocity=player.jumpPower*0.9;player.canDouble=false;jumpSound.currentTime=0;jumpSound.play();}
+    }
+
+    document.addEventListener('keydown',e=>{if(e.code==='Space')jump()}); canvas.addEventListener('click',jump);
+    gameLoop();
+  </script>
+</body>
+</html>

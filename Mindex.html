@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Basic Voxel Clone</title>
+    <style>
+        body { margin: 0; overflow: hidden; }
+        canvas { display: block; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+<script>
+    // --- 1. Scene Setup ---
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Set background color
+    scene.background = new THREE.Color(0x87CEEB); // Sky Blue
+
+    // --- 2. Lighting ---
+    const ambientLight = new THREE.AmbientLight(0x404040, 5); // soft white light
+    scene.add(ambientLight);
+
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
+    directionalLight.position.set(10, 20, 10);
+    scene.add(directionalLight);
+
+    // --- 3. Camera Controls ---
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    camera.position.set(10, 10, 15); // Starting position
+    controls.update();
+
+    // --- 4. Ground Plane (Where blocks will be placed) ---
+    const groundGeometry = new THREE.PlaneGeometry(100, 100);
+    const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x4CAF50, side: THREE.DoubleSide }); // Green
+    const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+    ground.rotation.x = -Math.PI / 2; // Rotate to lie flat on the XZ plane
+    scene.add(ground);
+
+    // --- 5. Block Templates ---
+    const blockGeometry = new THREE.BoxGeometry(1, 1, 1);
+    const blockMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 }); // Brown
+
+    // --- 6. Interaction Logic (Placing Blocks) ---
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    function onMouseClick(event) {
+        // Convert mouse position to a normalized coordinate (-1 to +1)
+        mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+        // Update the raycaster with the camera and mouse position
+        raycaster.setFromCamera(mouse, camera);
+
+        // Calculate objects intersecting the picking ray
+        const intersects = raycaster.intersectObject(ground);
+
+        if (intersects.length > 0) {
+            const intersect = intersects[0];
+            const point = intersect.point;
+
+            // Round the coordinates to the nearest whole number to snap to a grid
+            const x = Math.round(point.x);
+            const y = 0.5; // Always place on top of the ground (half the block height)
+            const z = Math.round(point.z);
+
+            // Create and place the new block
+            const newBlock = new THREE.Mesh(blockGeometry, blockMaterial);
+            newBlock.position.set(x, y, z);
+            scene.add(newBlock);
+        }
+    }
+
+    window.addEventListener('click', onMouseClick, false);
+    
+    // Handle window resizing
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- 7. Animation Loop ---
+    function animate() {
+        requestAnimationFrame(animate);
+        controls.update(); // only required if controls.enableDamping is set to true
+        renderer.render(scene, camera);
+    }
+
+    animate();
+
+</script>
+</body>
+</html>

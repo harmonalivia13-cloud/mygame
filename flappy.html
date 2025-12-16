@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Flappy Bird Clone</title>
+<style>
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    background: #70c5ce;
+    margin: 0;
+    font-family: sans-serif;
+  }
+  canvas {
+    background: #70c5ce;
+    border: 2px solid #000;
+  }
+  #scoreboard {
+    position: absolute;
+    top: 20px;
+    font-size: 24px;
+    color: white;
+    text-shadow: 1px 1px 2px black;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div id="scoreboard">Score: 0 | High Score: 0</div>
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let bird = { x: 50, y: 300, width: 30, height: 30, gravity: 0.6, lift: -10, velocity: 0 };
+let pipes = [];
+let frame = 0;
+let score = 0;
+let highScore = localStorage.getItem("flappyHighScore") || 0;
+
+function createPipe() {
+  const gap = 150;
+  const top = Math.random() * (canvas.height - gap - 40) + 20;
+  pipes.push({ x: canvas.width, top, bottom: canvas.height - top - gap, width: 50, passed: false });
+}
+
+function drawBird() {
+  ctx.fillStyle = "yellow";
+  ctx.fillRect(bird.x, bird.y, bird.width, bird.height);
+}
+
+function drawPipes() {
+  ctx.fillStyle = "green";
+  pipes.forEach(pipe => {
+    ctx.fillRect(pipe.x, 0, pipe.width, pipe.top);
+    ctx.fillRect(pipe.x, canvas.height - pipe.bottom, pipe.width, pipe.bottom);
+  });
+}
+
+function updateScoreboard() {
+  document.getElementById("scoreboard").innerText = `Score: ${score} | High Score: ${highScore}`;
+}
+
+function update() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Bird physics
+  bird.velocity += bird.gravity;
+  bird.y += bird.velocity;
+
+  if (bird.y + bird.height > canvas.height || bird.y < 0) {
+    resetGame();
+  }
+
+  // Pipes
+  if (frame % 90 === 0) createPipe();
+  pipes.forEach(pipe => pipe.x -= 2);
+
+  // Check collisions and score
+  pipes.forEach(pipe => {
+    if (
+      bird.x < pipe.x + pipe.width &&
+      bird.x + bird.width > pipe.x &&
+      (bird.y < pipe.top || bird.y + bird.height > canvas.height - pipe.bottom)
+    ) {
+      resetGame();
+    }
+    if (!pipe.passed && pipe.x + pipe.width < bird.x) {
+      score++;
+      pipe.passed = true;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem("flappyHighScore", highScore);
+      }
+      updateScoreboard();
+    }
+  });
+
+  // Remove off-screen pipes
+  pipes = pipes.filter(pipe => pipe.x + pipe.width > 0);
+
+  drawBird();
+  drawPipes();
+
+  frame++;
+  requestAnimationFrame(update);
+}
+
+function resetGame() {
+  bird.y = 300;
+  bird.velocity = 0;
+  pipes = [];
+  frame = 0;
+  score = 0;
+  updateScoreboard();
+}
+
+document.addEventListener("keydown", () => bird.velocity = bird.lift);
+document.addEventListener("click", () => bird.velocity = bird.lift);
+
+updateScoreboard();
+update();
+</script>
+</body>
+</html>

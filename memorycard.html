@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Card Game</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background-color: #f0f0f0;
+    margin: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+  }
+
+  #menu, #game {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #menu.active, #game.active {
+    display: flex;
+  }
+
+  h1 { margin-bottom: 20px; }
+  p { margin-bottom: 20px; font-size: 18px; }
+  button {
+    padding: 10px 20px;
+    margin: 10px;
+    font-size: 18px;
+    cursor: pointer;
+  }
+
+  #stats {
+    margin-bottom: 20px;
+    font-size: 18px;
+  }
+
+  #game-board {
+    display: grid;
+    grid-gap: 10px;
+  }
+
+  .card {
+    width: 80px;
+    height: 80px;
+    perspective: 1000px;
+    cursor: pointer;
+  }
+
+  .card-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.5s;
+  }
+
+  .card.flipped .card-inner { transform: rotateY(180deg); }
+
+  .card-front, .card-back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    backface-visibility: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 40px;
+    border-radius: 8px;
+  }
+
+  /* Face of card with fruit (hidden until flipped) */
+  .card-front { 
+    background-color: #4caf50; 
+    color: white; 
+    transform: rotateY(180deg); /* hide behind ? initially */ 
+  }
+
+  /* Back of card (shown initially) */
+  .card-back { 
+    background-color: #ffffff; 
+    border: 2px solid #4caf50; 
+    font-size: 36px;
+  }
+</style>
+</head>
+<body>
+
+<div id="menu" class="active">
+  <h1>Memory Card Game</h1>
+  <p>Select Difficulty</p>
+  <button id="easyBtn">Easy (10 cards)</button>
+  <button id="mediumBtn">Medium (14 cards)</button>
+  <button id="hardBtn">Hard (20 cards)</button>
+</div>
+
+<div id="game">
+  <div id="stats">
+    Moves: <span id="moves">0</span> | High Score: <span id="highscore">0</span>
+  </div>
+  <div id="game-board"></div>
+  <button id="backMenu">Back to Menu</button>
+</div>
+
+<script>
+(() => {
+  const emojis = ['🍎','🍌','🍇','🍒','🍉','🍍','🥝','🍑','🍓','🥭','🍐','🍋','🍊','🥥','🍏','🍈','🍆','🥑','🌽','🥕'];
+
+  let moves = 0;
+  let highScore = 0;
+  let flippedCards = [];
+  let cardCount = 10;
+
+  const menu = document.getElementById('menu');
+  const gameDiv = document.getElementById('game');
+  const gameBoard = document.getElementById('game-board');
+  const movesSpan = document.getElementById('moves');
+  const highScoreSpan = document.getElementById('highscore');
+
+  const easyBtn = document.getElementById('easyBtn');
+  const mediumBtn = document.getElementById('mediumBtn');
+  const hardBtn = document.getElementById('hardBtn');
+  const backMenuBtn = document.getElementById('backMenu');
+
+  // Event listeners
+  easyBtn.addEventListener('click', () => startGame('easy'));
+  mediumBtn.addEventListener('click', () => startGame('medium'));
+  hardBtn.addEventListener('click', () => startGame('hard'));
+  backMenuBtn.addEventListener('click', goMenu);
+
+  function shuffle(array) {
+    for (let i = array.length -1; i>0; i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+  }
+
+  function startGame(difficulty) {
+    menu.classList.remove('active');
+    gameDiv.classList.add('active');
+    moves = 0;
+    movesSpan.textContent = moves;
+
+    if (difficulty === 'easy') cardCount = 10;
+    else if (difficulty === 'medium') cardCount = 14;
+    else cardCount = 20;
+
+    createBoard();
+  }
+
+  function goMenu() {
+    gameDiv.classList.remove('active');
+    menu.classList.add('active');
+  }
+
+  function createBoard() {
+    moves = 0;
+    movesSpan.textContent = moves;
+    flippedCards = [];
+
+    const pairCount = cardCount / 2;
+    const cardsArray = shuffle([...emojis.slice(0,pairCount), ...emojis.slice(0,pairCount)]);
+    gameBoard.innerHTML = '';
+    const columns = Math.min(pairCount, 5);
+    gameBoard.style.gridTemplateColumns = `repeat(${columns}, 80px)`;
+
+    cardsArray.forEach(emoji => {
+      const card = document.createElement('div');
+      card.classList.add('card');
+      card.dataset.emoji = emoji;
+
+      const cardInner = document.createElement('div');
+      cardInner.classList.add('card-inner');
+
+      const cardFront = document.createElement('div');
+      cardFront.classList.add('card-front');
+      cardFront.textContent = emoji;
+
+      const cardBack = document.createElement('div');
+      cardBack.classList.add('card-back');
+      cardBack.textContent = '?';
+
+      cardInner.appendChild(cardFront);
+      cardInner.appendChild(cardBack);
+      card.appendChild(cardInner);
+      gameBoard.appendChild(card);
+
+      card.addEventListener('click', () => flipCard(card));
+    });
+  }
+
+  function flipCard(card) {
+    if (card.classList.contains('flipped') || flippedCards.length === 2) return;
+
+    card.classList.add('flipped');
+    flippedCards.push(card);
+
+    if (flippedCards.length === 2) {
+      moves++;
+      movesSpan.textContent = moves;
+      checkMatch();
+    }
+  }
+
+  function checkMatch() {
+    const [card1, card2] = flippedCards;
+    if (card1.dataset.emoji === card2.dataset.emoji) {
+      flippedCards = [];
+      if (document.querySelectorAll('.card:not(.flipped)').length === 0) {
+        if (!highScore || moves < highScore) highScore = moves;
+        highScoreSpan.textContent = highScore;
+        setTimeout(createBoard, 1000);
+      }
+    } else {
+      setTimeout(() => {
+        card1.classList.remove('flipped');
+        card2.classList.remove('flipped');
+        flippedCards = [];
+      }, 1000);
+    }
+  }
+})();
+</script>
+
+</body>
+</html>

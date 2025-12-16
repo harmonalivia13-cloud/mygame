@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Heist 2.0</title>
+<style>
+body {
+  margin:0;
+  font-family:'Segoe UI',sans-serif;
+  background:#0b0f1a;
+  color:white;
+  text-align:center;
+}
+.hidden{display:none;}
+button{
+  padding:10px 20px;
+  margin:5px;
+  font-size:16px;
+  border:none;
+  border-radius:8px;
+  background:linear-gradient(135deg,#5865f2,#3a47d5);
+  color:white;
+  cursor:pointer;
+}
+button:active{transform:scale(0.95);}
+#menu,#game,#leaderboard,#achievements{padding:20px;}
+h1{font-size:36px;margin-bottom:10px;}
+#info{display:flex;justify-content:center;gap:20px;flex-wrap:wrap;}
+#grid{display:grid;gap:10px;justify-content:center;margin-top:20px;}
+.room{width:70px;height:70px;background:linear-gradient(145deg,#1f2750,#121733);border-radius:12px;font-size:26px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform 0.2s, background 0.2s;}
+.room:hover{transform:scale(1.05);}
+.correct{background:#2ecc71 !important;animation:pulse 0.4s;}
+.wrong{background:#e74c3c !important;animation:shake 0.3s;}
+@keyframes pulse{0%{transform:scale(1);}50%{transform:scale(1.2);}100%{transform:scale(1);}}
+@keyframes shake{0%{transform:translateX(0);}25%{transform:translateX(-5px);}50%{transform:translateX(5px);}100%{transform:translateX(0);}}
+.progress-bar{width:80%;height:20px;background:#444;margin:20px auto;border-radius:10px;overflow:hidden;}
+.progress-fill{width:0%;height:100%;background:#2ecc71;transition:width 0.3s;}
+@media(max-width:600px){.room{width:60px;height:60px;font-size:22px;}}
+.theme-laser{background:radial-gradient(circle at top,#330000,#000000);}
+.theme-ice{background:radial-gradient(circle at top,#003366,#000011);}
+.theme-lava{background:radial-gradient(circle at top,#660000,#220000);}
+</style>
+</head>
+<body>
+
+<!-- MENU -->
+<div id="menu">
+<h1>🧠 Memory Heist 2.0</h1>
+<p>Choose your mode</p>
+<button onclick="startGame('story')">Story Mode</button>
+<button onclick="startGame('endless')">Endless Mode</button>
+<button onclick="startGame('locked')">Locked Room Mode</button>
+<button onclick="startGame('chooser')">Chooser Memory Mode</button>
+<button onclick="showLeaderboard()">Leaderboard</button>
+<button onclick="showAchievements()">Achievements</button>
+<button onclick="toggleSound()">Toggle Sound</button>
+</div>
+
+<!-- GAME -->
+<div id="game" class="hidden">
+<div id="info">
+<div>Score: <span id="score">0</span></div>
+<div>Level: <span id="level">1</span></div>
+<div>Time: <span id="time">60</span></div>
+<div>Hints: <span id="hints">3</span></div>
+</div>
+
+<div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+
+<button onclick="useHint()">Hint</button>
+<button onclick="endGame()">Quit</button>
+
+<div id="grid"></div>
+</div>
+
+<!-- LEADERBOARD -->
+<div id="leaderboard" class="hidden">
+<h2>🏆 Leaderboard</h2>
+<ol id="scores"></ol>
+<button onclick="goMenu()">Back</button>
+</div>
+
+<!-- ACHIEVEMENTS -->
+<div id="achievements" class="hidden">
+<h2>🏅 Achievements</h2>
+<ul id="achList"></ul>
+<button onclick="goMenu()">Back</button>
+</div>
+
+<script>
+// GAME VARIABLES
+let grid = document.getElementById("grid");
+let score=0, level=1, timeLeft=60, hints=3;
+let correctPath=[], progress=0, roomCount=0;
+let mode='story', endless=false, sound=true;
+let timer;
+let achievementsUnlocked = JSON.parse(localStorage.getItem('heistAchievements')||'{}');
+
+// SOUND (simple click beep)
+const clickSound=new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=");
+const failSound=clickSound.cloneNode();
+
+function startGame(m){
+  mode=m; endless=(m==='endless');
+  score=0; level=1; timeLeft=(endless?999:60); hints=3;
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('game').classList.remove('hidden');
+  startLevel();
+  timer=setInterval(tick,1000);
+  saveProgress();
+}
+
+function startLevel(){
+  progress=0;
+  roomCount=Math.min(6+level*2,20);
+  correctPath=[];
+  let pathLength = Math.min(3+level,15);
+
+  for(let i=0;i<pathLength;i++){
+    correctPath.push(Math.floor(Math.random()*roomCount));
+  }
+
+  renderGrid();
+  updateUI();
+  checkTheme();
+  updateProgressBar();
+}
+
+function renderGrid(){
+  grid.innerHTML='';
+  let cols=Math.ceil(Math.sqrt(roomCount));
+  grid.style.gridTemplateColumns=`repeat(${cols},1fr)`;
+
+  let rooms=[...Array(roomCount).keys()].sort(()=>Math.random()-0.5);
+  rooms.forEach(num=>{
+    let div=document.createElement('div');
+    div.className='room';
+    div.textContent='◆';
+    div.onclick=()=>selectRoom(num,div);
+    grid.appendChild(div);
+  });
+}
+
+function selectRoom(num,div){
+  if(num===correctPath[progress]){
+    if(sound) clickSound.play();
+    div.classList.add('correct');
+    score+=100;
+    progress++;
+    updateProgressBar();
+    checkAchievements();
+    if(progress===correctPath.length){
+      score+=500;
+      level++;
+      if(level%5===0) alert('⚡ Boss Level!');
+      startLevel();
+    }
+  }else{
+    if(sound) failSound.play();
+    div.classList.add('wrong');
+    progress=0;
+    score=Math.max(0,score-100);
+    setTimeout(()=>renderGrid(),500);
+  }
+  updateUI();
+  saveProgress();
+}
+
+function useHint(){
+  if(hints<=0) return;
+  hints--;
+  let rooms=document.querySelectorAll('.room');
+  rooms[correctPath[progress]]?.classList.add('correct');
+  setTimeout(()=>rooms.forEach(r=>r.classList.remove('correct')),800);
+  updateUI();
+}
+
+function tick(){
+  if(!endless){
+    timeLeft--;
+    if(timeLeft<=0) endGame();
+  }
+  updateUI();
+}
+
+function endGame(){
+  clearInterval(timer);
+  saveScore(score);
+  alert('Game Over! Score: '+score);
+  goMenu();
+}
+
+function goMenu(){
+  document.getElementById('game').classList.add('hidden');
+  document.getElementById('leaderboard').classList.add('hidden');
+  document.getElementById('achievements').classList.add('hidden');
+  document.getElementById('menu').classList.remove('hidden');
+}
+
+function updateUI(){
+  scoreEl.textContent=score;
+  levelEl.textContent=level;
+  timeEl.textContent=timeLeft;
+  hintsEl.textContent=hints;
+}
+
+function saveScore(s){
+  let scores=JSON.parse(localStorage.getItem('heistScores')||'[]');
+  scores.push(s);
+  scores.sort((a,b)=>b-a);
+  scores=scores.slice(0,10);
+  localStorage.setItem('heistScores',JSON.stringify(scores));
+}
+
+function showLeaderboard(){
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('leaderboard').classList.remove('hidden');
+  let list=document.getElementById('scores');
+  list.innerHTML='';
+  let scores=JSON.parse(localStorage.getItem('heistScores')||'[]');
+  scores.forEach(s=>{let li=document.createElement('li');li.textContent=s;list.appendChild(li);});
+}
+
+function showAchievements(){
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('achievements').classList.remove('hidden');
+  let list=document.getElementById('achList');
+  list.innerHTML='';
+  Object.keys(achievementsUnlocked).forEach(a=>{
+    let li=document.createElement('li');
+    li.textContent=a;
+    list.appendChild(li);
+  });
+}
+
+function checkAchievements(){
+  if(progress===correctPath.length && !achievementsUnlocked['Perfect Level']){
+    achievementsUnlocked['Perfect Level']=true;
+    localStorage.setItem('heistAchievements',JSON.stringify(achievementsUnlocked));
+    alert('🏅 Achievement Unlocked: Perfect Level!');
+  }
+}
+
+function toggleSound(){sound=!sound;alert('Sound '+(sound?'ON':'OFF'));}
+
+function updateProgressBar(){
+  let percent=(progress/correctPath.length)*100;
+  document.getElementById('progressFill').style.width=percent+'%';
+}
+
+function checkTheme(){
+  let theme='theme-laser';
+  if(level%3===2) theme='theme-ice';
+  if(level%3===0) theme='theme-lava';
+  grid.className='hidden'; // reset
+  grid.classList.remove('theme-laser','theme-ice','theme-lava');
+  grid.classList.add(theme);
+  setTimeout(()=>grid.classList.remove('hidden'),10);
+}
+
+function saveProgress(){
+  if(mode==='story'){
+    localStorage.setItem('heistSave',JSON.stringify({score,level,hints}));
+  }
+}
+
+// ELEMENTS
+const scoreEl=document.getElementById('score');
+const levelEl=document.getElementById('level');
+const timeEl=document.getElementById('time');
+const hintsEl=document.getElementById('hints');
+</script>
+
+</body>
+</html>

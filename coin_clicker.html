@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Coin Clicker</title>
+    
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #e8f5e9; /* Light Green background */
+            color: #2e7d32; /* Dark green text */
+        }
+
+        .container {
+            text-align: center;
+            background-color: white;
+            padding: 30px 40px;
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            width: 90%;
+            max-width: 700px;
+            border: 5px solid #4caf50;
+        }
+
+        h1 {
+            color: #ffb300; /* Amber gold */
+            margin-bottom: 15px;
+            text-shadow: 1px 1px 2px #333;
+        }
+
+        .header-info {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            padding: 10px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .score-display, .high-score {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #d84315; /* Orange-Red */
+        }
+
+        /* Main Clicker Button Styling */
+        .coin-button {
+            background-color: #ffeb3b; /* Bright yellow */
+            color: #5d4037;
+            border: none;
+            border-radius: 50%;
+            width: 180px;
+            height: 180px;
+            font-size: 1.5em;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 10px #fbc02d, 0 0 20px rgba(255, 193, 7, 0.5);
+            transition: all 0.1s;
+            outline: none;
+            margin: 20px 0;
+            user-select: none;
+        }
+
+        .coin-button:active {
+            box-shadow: 0 5px #fbc02d;
+            transform: translateY(5px) scale(0.98);
+        }
+
+        /* Click floating animation */
+        .click-feedback {
+            position: absolute;
+            font-weight: bold;
+            color: #ff5722; /* Deep Orange */
+            font-size: 20px;
+            pointer-events: none;
+            animation: floatup 1s ease-out;
+            opacity: 0;
+        }
+
+        @keyframes floatup {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-50px); opacity: 0; }
+        }
+
+        /* Event Message Bar */
+        #event-message {
+            min-height: 30px;
+            line-height: 30px;
+            margin-bottom: 20px;
+            font-weight: bold;
+            border-radius: 5px;
+            padding: 5px 10px;
+        }
+
+        /* Upgrades Section Styling */
+        .upgrades-section {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 15px;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 2px solid #a5d6a7;
+        }
+
+        .upgrade-item {
+            background-color: #f1f8e9;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #c8e6c9;
+            text-align: left;
+        }
+
+        .upgrade-item h3 {
+            margin: 0 0 5px 0;
+            color: #388e3c;
+        }
+        
+        .upgrade-info {
+            font-size: 0.9em;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .upgrade-item button {
+            width: 100%;
+            background-color: #66bb6a; /* Bright Green buy button */
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+
+        .upgrade-item button:hover {
+            background-color: #43a047;
+        }
+
+        .upgrade-item button:disabled {
+            background-color: #b0bec5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>✨ Coin Clicker Tycoon ✨</h1>
+
+        <div class="header-info">
+            <div class="score-display">
+                Coins: <span id="score">0</span>
+            </div>
+            <div class="high-score">
+                High Score: <span id="high-score">0</span>
+            </div>
+        </div>
+        
+        <div id="event-message"></div>
+
+        <div style="position: relative; display: inline-block;">
+            <button id="clicker-button" class="coin-button">
+                CLICK ME!
+            </button>
+        </div>
+        
+        <div class="upgrades-section">
+
+            <div class="upgrade-item">
+                <h3>Power Boost</h3>
+                <div class="upgrade-info">+1 Coin per Click. Current: <span id="current-power">1</span></div>
+                <button id="buy-power">BUY (Cost: <span id="power-cost">10</span>)</button>
+            </div>
+
+            <div class="upgrade-item">
+                <h3>Auto Clicker</h3>
+                <div class="upgrade-info">+1 Coin per Second. Current: <span id="current-auto">0</span></div>
+                <button id="buy-auto">BUY (Cost: <span id="auto-cost">100</span>)</button>
+            </div>
+            
+            <div class="upgrade-item">
+                <h3>Coin Factory</h3>
+                <div class="upgrade-info">+10 Coins per Second. Current: <span id="current-factory">0</span></div>
+                <button id="buy-factory">BUY (Cost: <span id="factory-cost">1000</span>)</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Game State Variables ---
+        let score = 0;
+        let highScore = 0;
+        let clickPower = 1;
+        let autoClickers = 0;
+        let factories = 0;
+
+        let powerCost = 10;
+        let autoCost = 100;
+        let factoryCost = 1000;
+        let eventChance = 0.01; // 1% chance per second for an event
+
+        // --- DOM Elements ---
+        const scoreDisplay = document.getElementById('score');
+        const highScoreDisplay = document.getElementById('high-score');
+        const clickerButton = document.getElementById('clicker-button');
+        const eventMessage = document.getElementById('event-message');
+        
+        const currentPowerDisplay = document.getElementById('current-power');
+        const currentAutoDisplay = document.getElementById('current-auto');
+        const currentFactoryDisplay = document.getElementById('current-factory');
+        
+        const powerCostDisplay = document.getElementById('power-cost');
+        const autoCostDisplay = document.getElementById('auto-cost');
+        const factoryCostDisplay = document.getElementById('factory-cost');
+
+        const buyPowerButton = document.getElementById('buy-power');
+        const buyAutoButton = document.getElementById('buy-auto');
+        const buyFactoryButton = document.getElementById('buy-factory');
+
+        // --- Initialization and Persistence ---
+        function loadGame() {
+            // Load High Score from local storage if it exists
+            const savedHighScore = localStorage.getItem('clickerHighScore');
+            if (savedHighScore) {
+                highScore = parseInt(savedHighScore);
+            }
+            updateDisplay();
+        }
+
+        function saveHighScore() {
+            if (score > highScore) {
+                highScore = Math.floor(score);
+                localStorage.setItem('clickerHighScore', highScore);
+            }
+            highScoreDisplay.textContent = highScore;
+        }
+
+        // --- Core Functions ---
+
+        function updateDisplay() {
+            scoreDisplay.textContent = Math.floor(score);
+            highScoreDisplay.textContent = highScore;
+            
+            // Update current item counts
+            currentPowerDisplay.textContent = clickPower;
+            currentAutoDisplay.textContent = autoClickers;
+            currentFactoryDisplay.textContent = factories;
+
+            // Update costs
+            powerCostDisplay.textContent = powerCost;
+            autoCostDisplay.textContent = autoCost;
+            factoryCostDisplay.textContent = factoryCost;
+            
+            // Check affordability and update button disabled status
+            buyPowerButton.disabled = score < powerCost;
+            buyAutoButton.disabled = score < autoCost;
+            buyFactoryButton.disabled = score < factoryCost;
+
+            // Update High Score check
+            saveHighScore();
+        }
+
+        function spawnClickFeedback(event) {
+            const feedback = document.createElement('div');
+            feedback.textContent = `+${clickPower}`;
+            feedback.classList.add('click-feedback');
+            
+            // Position the feedback near the mouse click
+            feedback.style.left = event.clientX + 'px';
+            feedback.style.top = event.clientY + 'px';
+            
+            document.body.appendChild(feedback);
+
+            // Remove the element after the animation finishes
+            setTimeout(() => {
+                feedback.remove();
+            }, 1000);
+        }
+
+        function handleCoinClick(event) {
+            score += clickPower;
+            spawnClickFeedback(event);
+            updateDisplay();
+        }
+
+        // --- Upgrade Logic ---
+
+        function buyUpgrade(type) {
+            let cost, powerChange, costRef, countRef;
+
+            if (type === 'power') {
+                cost = powerCost;
+                costRef = 'powerCost';
+                powerChange = 1;
+                countRef = 'clickPower';
+            } else if (type === 'auto') {
+                cost = autoCost;
+                costRef = 'autoCost';
+                powerChange = 1;
+                countRef = 'autoClickers';
+            } else if (type === 'factory') {
+                cost = factoryCost;
+                costRef = 'factoryCost';
+                powerChange = 1; // Factories add 10 CPS, handled in gameLoop
+                countRef = 'factories';
+            }
+
+            if (score >= cost) {
+                score -= cost;
+                
+                if (type === 'power') {
+                    clickPower += powerChange;
+                    powerCost = Math.floor(powerCost * 1.5);
+                } else if (type === 'auto') {
+                    autoClickers += powerChange;
+                    autoCost = Math.floor(autoCost * 1.7);
+                } else if (type === 'factory') {
+                    factories += powerChange;
+                    factoryCost = Math.floor(factoryCost * 2);
+                }
+                
+                updateDisplay();
+            }
+        }
+        
+        // --- Fun Events Logic ---
+        function triggerEvent(type, message, amount, style) {
+            score += amount;
+            eventMessage.textContent = message;
+            eventMessage.style.backgroundColor = style.bg;
+            eventMessage.style.color = style.text;
+            
+            // Clear the event message after 5 seconds
+            setTimeout(() => {
+                eventMessage.textContent = '';
+                eventMessage.style.backgroundColor = 'transparent';
+                eventMessage.style.color = 'inherit';
+            }, 5000);
+        }
+
+        function checkRandomEvent() {
+            if (Math.random() < eventChance) {
+                const events = [
+                    { 
+                        name: "Market Boom!", 
+                        message: "Market Boom! 📈 Your investments paid off!", 
+                        effect: Math.floor(score * 0.1) + 50, // 10% of current score + 50 base
+                        style: { bg: '#c8e6c9', text: '#2e7d32' } 
+                    },
+                    { 
+                        name: "Tax Audit", 
+                        message: "Tax Audit! 📉 You forgot to file your coin taxes.", 
+                        effect: -Math.floor(score * 0.05), // -5% of current score
+                        style: { bg: '#ffcdd2', text: '#d32f2f' } 
+                    },
+                    { 
+                        name: "Lost Coin Found", 
+                        message: "Lost Coin Found! Someone dropped a big coin!", 
+                        effect: 250 * clickPower, // Bonus based on click power
+                        style: { bg: '#fff9c4', text: '#fbc02d' } 
+                    }
+                ];
+
+                const randomEvent = events[Math.floor(Math.random() * events.length)];
+                
+                // Ensure score doesn't go negative from a penalty event
+                let finalEffect = randomEvent.effect;
+                if (score + finalEffect < 0) {
+                    finalEffect = -score; // Only deduct up to current score
+                }
+
+                triggerEvent(randomEvent.name, `${randomEvent.message} (${finalEffect} Coins)`, finalEffect, randomEvent.style);
+            }
+        }
+
+        // --- The Game Loop ---
+        function gameLoop() {
+            // Add scores from Auto Clickers (1 coin/sec) and Factories (10 coins/sec)
+            score += autoClickers * 1; 
+            score += factories * 10;
+            
+            checkRandomEvent();
+            
+            updateDisplay();
+        }
+
+
+        // --- Event Listeners ---
+
+        // Load game data on startup
+        window.onload = loadGame;
+
+        // Listen for clicks on the main coin button
+        clickerButton.addEventListener('click', handleCoinClick);
+
+        // Listen for clicks on the upgrade buttons
+        buyPowerButton.addEventListener('click', () => buyUpgrade('power'));
+        buyAutoButton.addEventListener('click', () => buyUpgrade('auto'));
+        buyFactoryButton.addEventListener('click', () => buyUpgrade('factory'));
+
+        // Start the Auto-Clicker loop: Run the gameLoop function every 1000 milliseconds (1 second)
+        setInterval(gameLoop, 1000);
+    </script>
+</body>
+</html>

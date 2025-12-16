@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Trick Shot Arena - Neon Edition</title>
+<style>
+body { margin:0; overflow:hidden; background:#111; font-family:sans-serif; }
+canvas { display:block; background:#222; }
+#ui { position:absolute; top:10px; left:10px; color:white; font-size:20px; }
+button { margin:5px; font-size:16px; padding:4px 8px; }
+#powerup { margin-top:5px; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div id="score">Score: 0</div>
+  <div id="combo">Combo: 0</div>
+  <div id="highscore">High Score: 0</div>
+  <div id="powerup">Power-up: None</div>
+  <div id="modeButtons">
+    <button onclick="startGame('Level1')">Level 1 - Easy</button>
+    <button onclick="startGame('Level2')">Level 2 - Medium</button>
+    <button onclick="startGame('Level3')">Level 3 - Hard</button>
+  </div>
+</div>
+<canvas id="game"></canvas>
+
+<script>
+// ----- RETINA SUPPORT -----
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let dpr = window.devicePixelRatio || 1;
+canvas.width = window.innerWidth * dpr;
+canvas.height = window.innerHeight * dpr;
+canvas.style.width = window.innerWidth + "px";
+canvas.style.height = window.innerHeight + "px";
+ctx.scale(dpr,dpr);
+
+// ----- GAME VARIABLES -----
+let ball = { x:150, y:window.innerHeight-100, radius:20, vx:0, vy:0 };
+let hoops = [], obstacles=[], bouncePads=[], powerUps=[];
+let portalA={x:300,y:window.innerHeight-150,radius:25}, portalB={x:window.innerWidth-400,y:150,radius:25};
+let gravity=0.5, gravityDirection=1, wind=0;
+let score=0, combo=0, highScore=0, powerActive=null, powerTimer=0;
+let mode='Level1', particles=[], fadeAlpha=1, transition=false;
+
+// ----- SOUND EFFECTS -----
+const sounds = {
+    score:new Audio('https://freesound.org/data/previews/320/320181_5260873-lq.mp3'),
+    combo:new Audio('https://freesound.org/data/previews/401/401292_5121236-lq.mp3'),
+    power:new Audio('https://freesound.org/data/previews/353/353948_5121236-lq.mp3'),
+    bounce:new Audio('https://freesound.org/data/previews/20/20073_5121236-lq.mp3')
+};
+
+// ----- UI -----
+function loadHighScore(){
+    highScore = localStorage.getItem('tsa_highscore_'+mode)||0;
+    document.getElementById('highscore').innerText='High Score: '+highScore;
+}
+
+// ----- RESET BALL -----
+function resetBall(){
+    ball.x=150; ball.y=window.innerHeight-100; ball.vx=0; ball.vy=0;
+    combo=0; document.getElementById('combo').innerText='Combo: '+combo;
+}
+
+// ----- START GAME -----
+function startGame(selectedMode){
+    mode=selectedMode; score=0; combo=0; powerActive=null; powerTimer=0;
+    document.getElementById('score').innerText='Score: '+score;
+    document.getElementById('combo').innerText='Combo: '+combo;
+    document.getElementById('powerup').innerText='Power-up: None';
+    document.getElementById('modeButtons').style.display='none';
+    loadHighScore();
+
+    // Animated fade-in transition
+    fadeAlpha=1; transition=true;
+
+    // Initialize level objects
+    hoops=[]; obstacles=[]; bouncePads=[]; powerUps=[];
+    let levelData={1:{hoops:3,obs:2,pads:1},2:{hoops:5,obs:3,pads:2},3:{hoops:7,obs:5,pads:3}};
+    for(let i=0;i<levelData[selectedMode[5]].hoops;i++){
+        hoops.push({x:Math.random()*(window.innerWidth-200)+100,
+                    y:Math.random()*(window.innerHeight-300)+50,
+                    width:100,height:10,direction:1,speed:1+Math.random()*2});
+    }
+    for(let i=0;i<levelData[selectedMode[5]].obs;i++){
+        obstacles.push({x:Math.random()*(window.innerWidth-200)+50,
+                        y:Math.random()*(window.innerHeight-300)+50,
+                        width:150,height:20,direction:1,speed:1+Math.random()*2});
+    }
+    for(let i=0;i<levelData[selectedMode[5]].pads;i++){
+        bouncePads.push({x:Math.random()*(window.innerWidth-200)+50,
+                         y:Math.random()*(window.innerHeight-200)+50,
+                         width:80,height:10});
+    }
+
+    // Spawn power-ups
+    setInterval(()=>{
+        if(powerUps.length<3){
+            powerUps.push({x:Math.random()*(window.innerWidth-100)+50,
+                           y:Math.random()*(window.innerHeight-300)+50,
+                           type:['Slow','Magnet','ExtraBounce','ScoreBoost'][Math.floor(Math.random()*4)]});
+        }
+    },5000);
+
+    gravityDirection=1; wind=0;
+    randomWind(); gravityFlip();
+}
+
+// ----- TAP TO SHOOT -----
+canvas.addEventListener('click', e=>{
+    let dx=e.clientX-ball.x; let dy=e.clientY-ball.y;
+    ball.vx=dx/10; ball.vy=dy/10;
+});
+
+// ----- WIND & GRAVITY FLIP -----
+function randomWind(){ wind=(Math.random()-0.5)*1.5; setTimeout(randomWind,3000); }
+function gravityFlip(){ gravityDirection*=-1; setTimeout(gravityFlip,5000+Math.random()*5000); }
+randomWind(); gravityFlip();
+
+// ----- PARTICLES -----
+function createParticles(x,y,color){
+    for(let i=0;i<10;i++){
+        particles.push({x,y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,life:30,color});
+    }
+}
+
+// ----- UPDATE LOOP -----
+function update(){
+    // Animate fade-in
+    if(transition) fadeAlpha-=0.02; if(fadeAlpha<=0) {fadeAlpha=0; transition=false;}
+
+    // Move hoops & obstacles
+    hoops.forEach(h=>{h.x+=h.speed*h.direction;if(h.x<50||h.x>window.innerWidth-h.width-50) h.direction*=-1;});
+    obstacles.forEach(o=>{o.x+=o.speed*o.direction;if(o.x<50||o.x+o.width>window.innerWidth-50) o.direction*=-1;});
+
+    // Ball physics
+    let g = gravity*(powerActive==='Slow'?0.3:1);
+    ball.vy+=g*gravityDirection; ball.vx+=wind;
+    if(powerActive==='Magnet'){ hoops.forEach(h=>{let dx=h.x+50-ball.x, dy=h.y+5-ball.y; ball.vx+=dx*0.001; ball.vy+=dy*0.001;}); }
+    ball.x+=ball.vx; ball.y+=ball.vy;
+
+    // Bounce pads
+    bouncePads.forEach(bp=>{
+        if(ball.x+ball.radius>bp.x && ball.x-ball.radius<bp.x+bp.width &&
+           ball.y+ball.radius>bp.y && ball.y-ball.radius<bp.y+bp.height && ball.vy>0){
+            ball.vy*=-1.2; ball.vx*=1.05; createParticles(ball.x,ball.y,'lime'); sounds.bounce.play();
+        }
+    });
+
+    // Obstacles collision
+    obstacles.forEach(o=>{
+        if(ball.x+ball.radius>o.x && ball.x-ball.radius<o.x+o.width &&
+           ball.y+ball.radius>o.y && ball.y-ball.radius<o.y+o.height){
+               ball.vy*=-0.6; ball.vx*=0.9; combo=0; document.getElementById('combo').innerText='Combo: '+combo;
+               createParticles(ball.x,ball.y,'gray'); sounds.bounce.play();
+        }
+    });
+
+    // Portals
+    function checkPortal(pIn,pOut){ if(Math.hypot(ball.x-pIn.x,ball.y-pIn.y)<ball.radius+pIn.radius){ ball.x=pOut.x; ball.y=pOut.y; createParticles(ball.x,ball.y,'cyan'); } }
+    checkPortal(portalA,portalB); checkPortal(portalB,portalA);
+
+    // Power-ups
+    powerUps.forEach((p,i)=>{
+        if(Math.hypot(ball.x-p.x,ball.y-p.y)<ball.radius+15){
+            powerActive=p.type; powerTimer=500;
+            document.getElementById('powerup').innerText='Power-up: '+powerActive;
+            powerUps.splice(i,1); sounds.power.play();
+        }
+    });
+    if(powerTimer>0) powerTimer--; else powerActive=null, document.getElementById('powerup').innerText='Power-up: None';
+
+    // Scoring
+    hoops.forEach(h=>{
+        if(ball.y-ball.radius<h.y+h.height && ball.y+ball.radius>h.y && ball.x+ball.radius>h.x && ball.x-ball.radius<h.x+h.width){
+            score+=powerActive==='ScoreBoost'?2:1; combo++; document.getElementById('score').innerText='Score: '+score;
+            document.getElementById('combo').innerText='Combo: '+combo; ball.vx*=1.05; ball.vy*=1.05;
+            createParticles(ball.x,ball.y,'yellow'); sounds.score.play();
+            if(combo>1) sounds.combo.play(); resetBall();
+        }
+    });
+
+    // Bounce off walls/floor/ceiling
+    if(ball.y+ball.radius>window.innerHeight){ ball.y=window.innerHeight-ball.radius; ball.vy*=-0.6; ball.vx*=0.9; combo=0; document.getElementById('combo').innerText='Combo: '+combo; }
+    if(ball.y-ball.radius<0){ ball.y=ball.radius; ball.vy*=-0.6; ball.vx*=0.9; combo=0; document.getElementById('combo').innerText='Combo: '+combo; }
+    if(ball.x-ball.radius<0||ball.x+ball.radius>window.innerWidth){ ball.vx*=-0.8; }
+
+    // Update particles
+    particles.forEach((p,i)=>{ p.x+=p.vx; p.y+=p.vy; p.life--; if(p.life<=0) particles.splice(i,1); });
+}
+
+// ----- DRAW LOOP -----
+function draw(){
+    ctx.clearRect(0,0,canvas.width/dpr,canvas.height/dpr);
+
+    // Background
+    let bg = mode==='Level1'?'#111':mode==='Level2'?'#112244':'#441111';
+    ctx.fillStyle=bg; ctx.fillRect(0,0,window.innerWidth,window.innerHeight);
+
+    // Fade transition overlay
+    if(fadeAlpha>0){ ctx.fillStyle=`rgba(0,0,0,${fadeAlpha})`; ctx.fillRect(0,0,window.innerWidth,window.innerHeight); }
+
+    // Neon hoops
+    hoops.forEach(h=>{
+        ctx.fillStyle='red'; ctx.shadowBlur=20; ctx.shadowColor='red';
+        ctx.fillRect(h.x,h.y,h.width,h.height);
+    });
+
+    // Neon obstacles
+    ctx.shadowBlur=20; ctx.shadowColor='gray'; obstacles.forEach(o=>ctx.fillRect(o.x,o.y,o.width,o.height));
+    ctx.shadowBlur=20; ctx.shadowColor='lime'; bouncePads.forEach(bp=>ctx.fillRect(bp.x,bp.y,bp.width,bp.height));
+
+    // Neon ball with trail
+    ctx.shadowBlur=15; ctx.shadowColor='orange';
+    ctx.fillStyle='orange'; ctx.beginPath(); ctx.arc(ball.x,ball.y,ball.radius,0,Math.PI*2); ctx.fill();
+
+    // Portals
+    ctx.shadowBlur=20; ctx.shadowColor='cyan'; ctx.fillStyle='cyan'; ctx.beginPath(); ctx.arc(portalA.x,portalA.y,portalA.radius,0,Math.PI*2); ctx.fill();
+    ctx.shadowColor='magenta'; ctx.fillStyle='magenta'; ctx.beginPath(); ctx.arc(portalB.x,portalB.y,portalB.radius,0,Math.PI*2); ctx.fill();
+
+    // Power-ups neon
+    powerUps.forEach(p=>{
+        let colors = {'Slow':'blue','Magnet':'purple','ExtraBounce':'orange','ScoreBoost':'yellow'};
+        ctx.shadowColor=colors[p.type]; ctx.fillStyle=colors[p.type];
+        ctx.beginPath(); ctx.arc(p.x,p.y,15,0,Math.PI*2); ctx.fill();
+    });
+
+    // Particles
+    particles.forEach(p=>{ ctx.shadowBlur=0; ctx.fillStyle=p.color; ctx.fillRect(p.x,p.y,3,3); });
+}
+
+// ----- MAIN LOOP -----
+function loop(){ update(); draw(); requestAnimationFrame(loop); }
+loop();
+</script>
+</body>
+</html>
